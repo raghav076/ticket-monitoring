@@ -133,14 +133,21 @@ export function extract(data, cfg, p) {
           cinema: name,
           // BMS already returns local wall-clock time, so no timezone shift is applied.
           time: ad.showTime || st.title || "",
-          audi: "",
+          audi: String(ad.screenName || ad.audiName || ""),
           format: formatOf(st),
           // BMS exposes availability words per tier, never exact seat counts.
           avail: null,
           total: null,
           tiers: tiersOf(st, cfg),
+          bookable: (() => {
+            const tiers = (st?.customGestureCTA?.additionalData?.bottomSheetData?.widgets ?? []).filter(w => w?.variableData?.seatType).map(w => String(w.variableData.seatAvalibility ?? "").trim().toLowerCase());
+            if (tiers.some(t => /^(available|filling fast|almost full|few seats left)$/.test(t))) return true;
+            if (tiers.length && tiers.every(t => /^(sold out|housefull|house full|unavailable|not available)$/.test(t))) return false;
+            return null;
+          })(),
         };
-        const wanted = !p.venueId || String(info.venueCode) === String(p.venueId);
+        const wanted = (!p.venueId || String(info.venueCode) === String(p.venueId)) &&
+          (!p.venueNameMatch || name.toLowerCase().includes(p.venueNameMatch.toLowerCase()));
         (wanted ? out.matched : out.other).push(session);
       }
     }
