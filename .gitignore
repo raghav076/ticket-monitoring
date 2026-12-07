@@ -6,3 +6,7 @@ state.local.json
 data/
 logs/
 .DS_Store
+
+doomsday-state.json
+doomsday-state.json.tmp
+.env.doomsday
