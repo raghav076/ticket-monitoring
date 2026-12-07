@@ -79,6 +79,7 @@ function bookmyshowConfig() {
     lat: env("BMS_LAT", "0"),
     lng: env("BMS_LNG", "0"),
     venueId: env("BMS_VENUE_CODE"),
+    venueNameMatch: env("BMS_VENUE_NAME_MATCH"),
     language: env("BMS_LANGUAGE"),
     formatMatch: process.env.BMS_FORMAT_MATCH ?? "IMAX",
     bookingUrl: env("BMS_BOOKING_URL"),
@@ -123,6 +124,7 @@ export function loadConfig() {
 
   return {
     targetDate,
+    baselineOnly: env("BASELINE_ONLY") === "true",
     providers,
     formatLabel: env("FORMAT_LABEL", "IMAX"),
     // Used by alerts that are not tied to one provider (heartbeat, retirement).
