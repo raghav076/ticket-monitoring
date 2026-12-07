@@ -284,3 +284,7 @@ whenever they feel like it.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Doomsday / Allu Cinemas setup
+
+Copy `.env.doomsday.example` to `.env`. Fill in the verified BMS event code, booking URL and a private ntfy topic. Run `npm install`, `npm test`, then `npm start`. The first successful check silently seeds existing shows. Later new sessions and explicitly unavailable sessions that reopen trigger alerts. Unknown availability is treated as listed, not verified bookable. Use a fresh state file when changing the target. Do not commit .env. Respect provider access restrictions; stop if access is denied. The monitor must run on an always-on host.
