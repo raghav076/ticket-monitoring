@@ -88,6 +88,14 @@ export function decideProvider(pstate, input, cfg, p) {
     base.lastGood = { ...(base.lastGood ?? {}), kind: effectiveKind, note, at: now.toISOString() };
   }
 
+  if (cfg.baselineOnly && !base.baselineEstablished) {
+    base.baselineEstablished = true;
+    base.sidsAlerted = Object.fromEntries((ex?.matched ?? []).filter(s => s.bookable !== false).map(s => [s.sid, true]));
+    base.dateOpenAlerted = Boolean(ex?.matched?.length);
+    base.missing = {};
+    return { baseState: base, alerts };
+  }
+
   // Cinemas publish early, pull the shows and re-list them, often under the same session
   // ids. Dedupe must not outlive the listing, or the re-listing is silent. So a show that
   // stays missing for REARM_AFTER checks is forgotten, and its return alerts again. This
@@ -129,10 +137,13 @@ export function decideProvider(pstate, input, cfg, p) {
   }
 
   if (effectiveKind === "open") {
-    const fresh = ex.matched.filter((s) => !alerted[s.sid]);
+    if (cfg.baselineOnly) {
+      for (const s of ex.matched) if (s.bookable === false) delete alerted[s.sid];
+    }
+    const fresh = ex.matched.filter((s) => !alerted[s.sid] && (!cfg.baselineOnly || s.bookable !== false));
     if (fresh.length > 0) {
       const lines = fresh.map(sessionLine);
-      for (const s of ex.other) lines.push(`Also at ${s.cinema}: ${s.time}`);
+      for (const s of (cfg.baselineOnly ? [] : ex.other)) lines.push(`Also at ${s.cinema}: ${s.time}`);
       // Built from the post-forget map, so the patch can't resurrect a forgotten id.
       const sidsAlerted = { ...alerted };
       for (const s of fresh) sidsAlerted[s.sid] = true;
@@ -144,7 +155,7 @@ export function decideProvider(pstate, input, cfg, p) {
         body: lines.join("\n\n"),
         statePatch: { sidsAlerted, dateOpenAlerted: true },
       }));
-    } else if (!base.dateOpenAlerted && ex.matched.length === 0) {
+    } else if (!cfg.baselineOnly && !base.dateOpenAlerted && ex.matched.length === 0) {
       alerts.push(tag({
         title: `${cfg.targetDate} is OPEN on ${p.label} (no ${cfg.formatLabel} yet)`,
         priority: "4",
