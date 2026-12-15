@@ -58,3 +58,9 @@ Restoring an old backup may repeat events after its snapshot. Keep backups off t
 * Bookable requires an explicit positive seat tier, a session ID and an enabled showtime redirect. This is listing evidence only. The click target is the dated movie booking page, not a seat hold. Some fields may be unknown. Compare a real positive listing and its link on the VM before cutover. No language or format filter is applied.
 * Baselines are silent and independent. JSON files and provisional ChatGPT observations are never imported. Disappearance alone does not rearm a show. Pending notifications retry on fresh confirmation. An interrupted acknowledgement can duplicate a POST. Provider session ID changes can look like new shows.
 * Run node --test with Node 24. Automated fixtures do not establish live availability. Enable GitHub Actions on the fork. CI builds AMD64 and ARM64 and attempts GHCR publication on main pushes with packages write permission. VM updates are manual.
+
+## GitHub Actions trial
+
+The feature branch runs a silent trial when the workflow itself changes. A failed coverage check is intentional when the source blocks access. On main, use manual dispatch first. Configure Actions secret NTFY_TOPIC and optionally NTFY_TOKEN. Only enable the repository variable MONITOR_ENABLED=true after confirming access. Scheduled checks target every five minutes during December 12–25 UTC and can be delayed. The worker enforces the IST cutoff. Disable the variable after expiry.
+
+The public repository exposes workflow logs and downloadable SQLite snapshots (show metadata, timestamps, delivery IDs, no credentials). Each run restores the last branch snapshot and uploads a replacement with 14-day retention. Lost snapshots reset baselines. Use only one deployment at a time to prevent duplicate alerts.

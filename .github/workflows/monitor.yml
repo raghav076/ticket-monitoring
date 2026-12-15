@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    if: github.event_name != 'schedule' || vars.MONITOR_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -31,8 +32,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=hyderabad-state-v1&per_page=1" --jq '.artifacts[0].id // empty')
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=hyderabad-state-v1&per_page=100" | jq -r '[.artifacts[] | select(.workflow_run.head_branch == env.GITHUB_REF_NAME and .workflow_run.head_repository_id == .workflow_run.repository_id)] | .[0].id // empty')
           if [[ -n "$id" ]]; then
+            echo "Restoring snapshot $id"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/state.zip"
             unzip -j "$RUNNER_TEMP/state.zip" monitor.db -d "$RUNNER_TEMP"
             test -s "$RUNNER_TEMP/monitor.db"
