@@ -10,3 +10,7 @@ logs/
 doomsday-state.json
 doomsday-state.json.tmp
 .env.doomsday
+
+*.db*
+*.bak
+.env.*.local

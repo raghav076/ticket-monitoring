@@ -32,7 +32,7 @@ async function getClient(cfg) {
 /** BMS dates are YYYYMMDD; the rest of the app speaks YYYY-MM-DD. */
 export const toDateCode = (isoDate) => isoDate.replaceAll("-", "");
 
-function apiUrl(p, date) {
+export function apiUrl(p, date) {
   const q = new URLSearchParams({
     etCodes: p.eventCode,
     dateCode: toDateCode(date),
@@ -84,7 +84,7 @@ export async function check(cfg, p, date) {
 }
 
 /** Venue cards sit several widget layers deep, so walk rather than index blindly. */
-function collectVenueCards(node, out = []) {
+export function collectVenueCards(node, out = []) {
   if (Array.isArray(node)) {
     for (const n of node) collectVenueCards(n, out);
   } else if (node && typeof node === "object") {
@@ -95,7 +95,7 @@ function collectVenueCards(node, out = []) {
 }
 
 /** Seat tiers live in the double-tap bottom sheet: type, price and an availability word. */
-function tiersOf(showtime, cfg) {
+export function tiersOf(showtime, cfg) {
   const widgets = showtime?.customGestureCTA?.additionalData?.bottomSheetData?.widgets ?? [];
   return widgets
     .filter((w) => w?.variableData?.seatType)
@@ -108,7 +108,7 @@ function tiersOf(showtime, cfg) {
     .join(" · ");
 }
 
-function formatOf(showtime) {
+export function formatOf(showtime) {
   return String(showtime.screenAttr || showtime?.additionalData?.attributes || "");
 }
 
