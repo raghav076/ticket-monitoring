@@ -13,8 +13,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: npx --yes @biomejs/biome@2.6.11 lint src/{listings,store,service}.js test/service.test.js --error-on-warnings
@@ -28,7 +28,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # QEMU lets this amd64 runner build the arm64 half of the manifest.
       - uses: docker/setup-qemu-action@v3
@@ -43,6 +43,18 @@ jobs:
 
 
       - run: docker build -t monitor-test . && docker run --rm monitor-test node --test
+      - name: Verify offline expiry, backup and volume persistence
+        run: |
+          sed -e 's/^NTFY_TOPIC=.*/NTFY_TOPIC=offline/' -e 's/2026-/2000-/g' -e 's/NTFY_ENABLED=true/NTFY_ENABLED=false/' .env.example > .env
+          trap 'docker compose down' EXIT
+          docker compose up -d --build --wait --wait-timeout 100
+          ./healthcheck.sh
+          docker compose exec -T monitor node src/service.js backup
+          docker compose up -d --force-recreate --wait --wait-timeout 100
+          docker compose exec -T monitor node -e '
+            const db=new (require("node:sqlite").DatabaseSync)("/data/monitor.db.bak",{readOnly:true})
+            if(db.prepare("select count(*) n from checks where verified is null").get().n!==36 ||
+               db.prepare("select v from meta where k=?").get("state").v!=="expired")process.exit(1)'
       - uses: docker/build-push-action@v6
         with:
           context: .
