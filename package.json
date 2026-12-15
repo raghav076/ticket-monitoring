@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "local": "node src/local.js",
     "start": "node --env-file-if-exists=.env src/index.js --loop",
     "check": "node --env-file-if-exists=.env src/index.js",
     "test": "node --test"

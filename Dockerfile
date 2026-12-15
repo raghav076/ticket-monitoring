@@ -1,14 +1,8 @@
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-
-COPY src/ src/
-
-ENV STATE_PATH=/data/state.json
-VOLUME /data
-EXPOSE 4733
-
-# --env-file-if-exists so the container works with plain env vars when no .env is mounted.
-CMD ["node", "--env-file-if-exists=.env", "src/index.js", "--loop"]
+COPY --chown=node:node package.json .env.example ./
+COPY --chown=node:node src src
+COPY --chown=node:node test test
+RUN mkdir /data && chown node /data
+USER node
+CMD ["node","src/service.js"]

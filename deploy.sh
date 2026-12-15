@@ -1,52 +1,42 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-umask 077
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-trap 'echo "Deployment stopped at line $LINENO. Review the error above." >&2' ERR
-command -v sudo >/dev/null
-if ! command -v docker >/dev/null; then
+set -euo pipefail
+cd "$(dirname "$0")"
+source /etc/os-release
+echo "$PRETTY_NAME $(uname -m)"
+case "$(uname -m)" in x86_64|aarch64) ;; *) exit 1;; esac
+free -h
+df -h .
+awk '/MemAvailable/ {exit ($2<160000)}' /proc/meminfo
+df -Pk . | awk 'NR==2 {exit ($4<600000)}'
+if ! docker compose version; then
+  [[ ${INSTALL_DOCKER:-0} == 1 && "$ID" == ubuntu ]] || { echo "Install Docker Engine and Compose v2 or set INSTALL_DOCKER=1 on Ubuntu"; exit 1; }
   sudo apt-get update
-  sudo apt-get install -y docker.io
+  sudo apt-get install -y docker.io docker-compose-v2
+  sudo systemctl enable --now docker
 fi
-sudo systemctl enable --now docker
-d() { sudo docker "$@"; }
-echo "Running tests..."
-d run --rm -v "$PWD:/app:ro" -w /app node:22 sh -ec 'cp -R /app /tmp/project; cd /tmp/project; npm ci; npm test'
-d build -t doomsday-monitor:local .
+if ! docker info >/dev/null 2>&1; then
+  sudo docker info >/dev/null
+  docker() { sudo docker "$@"; }
+fi
+umask 077
 if [[ ! -f .env ]]; then
-  read -rsp 'Enter your private ntfy.sh topic (32+ random letters/numbers): ' topic
-  echo
-  [[ "$topic" =~ ^[a-zA-Z0-9_-]{32,64}$ ]] || { echo "Invalid topic"; exit 1; }
-  sed -e "s/^NTFY_TOPIC=.*/NTFY_TOPIC=$topic/" -e 's|^STATE_PATH=.*|STATE_PATH=/data/state.json|' .env.doomsday.example > .env
-  unset topic
+  [[ -n ${NTFY_TOPIC:-} ]] || read -rp 'ntfy topic: ' NTFY_TOPIC
+  [[ $NTFY_TOPIC =~ ^[a-zA-Z0-9_-]+$ ]]
+  sed "s/^NTFY_TOPIC=.*/NTFY_TOPIC=$NTFY_TOPIC/" .env.example > .env
 fi
-chmod 600 .env
-echo "Checking BookMyShow without changing baseline..."
-d run --rm --env-file .env --entrypoint node doomsday-monitor:local --input-type=module -e '
-import {loadConfig} from "./src/config.js";
-const c=loadConfig();
-if(c.proxyUrl) throw Error("Proxy not supported by this deployment");
-if(Date.now()>=Date.parse(c.expiryUtc)) throw Error("Target date expired");
-for(const p of c.providers){
- const result=await p.module.check(c,p,c.targetDate);
- if(result.kind!=="open") throw Error("Expected existing listings; verify event and date");
- const ex=p.module.extract(result.data,c,p);
- if(!ex.matched.length) throw Error("No matching cinema sessions; verify venue filter");
- console.log("Matched sessions:",ex.matched.length);
- for(const s of ex.matched) console.log(s.time,s.cinema,s.format,s.bookable);
-}'
-echo "Sending ntfy test..."
-d run --rm --env-file .env --entrypoint node doomsday-monitor:local --input-type=module -e '
-import {loadConfig} from "./src/config.js";
-import {notify} from "./src/monitor.js";
-await notify(loadConfig(),{title:"Doomsday monitor test",priority:"5",tags:"movie_camera",body:"Cloud notification test. Monitoring has not started yet."});'
-read -rp 'Did the notification arrive on your iPhone? [y/N] ' answer
-[[ "$answer" =~ ^[yY]$ ]] || { echo "Stopped: verify ntfy subscription."; exit 1; }
-d volume create doomsday-monitor-data >/dev/null
-if d container inspect doomsday-monitor >/dev/null 2>&1; then
-  d rm -f doomsday-monitor >/dev/null
-fi
-d run -d --name doomsday-monitor --restart unless-stopped --env-file .env -e STATE_PATH=/data/state.json -v doomsday-monitor-data:/data --log-opt max-size=10m --log-opt max-file=3 doomsday-monitor:local
-sleep 5
-d logs --tail 30 doomsday-monitor
-echo "Check status with: sudo docker logs -f doomsday-monitor"
+for host in in.bookmyshow.com ntfy.sh; do
+  getent hosts "$host" >/dev/null
+  curl -sS --max-time 20 -o /dev/null -w "$host HTTP %{http_code}\n" "https://$host/"
+done
+docker compose config -q
+docker compose build
+run() { docker compose run --rm -T --no-deps monitor "$@"; }
+run node src/service.js validate
+run node --test
+docker compose up -d --wait --wait-timeout 100
+docker compose exec -T monitor node src/service.js health
+run node -e 'const {DatabaseSync}=require("node:sqlite"); const db=new DatabaseSync(process.env.DATABASE_PATH,{readOnly:true}); if(!db.prepare("select v from meta where k=?").get("heartbeat"))process.exit(1)'
+run node src/service.js test
+docker compose ps
+docker compose exec -T monitor node src/service.js status
+echo 'Container checks passed. Confirm verified coverage with ./healthcheck.sh and docker compose logs -f. Stop with docker compose stop.'
