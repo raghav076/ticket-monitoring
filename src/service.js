@@ -95,7 +95,7 @@ if (cmd === "health") {
   );
   process.exit();
 }
-requireValid(cmd === "run", "Unknown command");
+requireValid(cmd === "once" || cmd === "run", "Unknown command");
 let stop = false,
   next = 0,
   blocked = Number(get("blockedUntil") || 0);
@@ -211,11 +211,13 @@ const heartbeat = setInterval(() => set("heartbeat", Date.now()), 15000);
 while (!stop) {
   if (!active().length) {
     if (get("state") !== "expired") set("state", "expired");
+    if(cmd==="once")break;
     await sleep(1000);
     continue;
   }
   if (Date.now() < blocked) {
     set("state", "backoff");
+    if(cmd==="once")break;
     await wait(blocked);
     continue;
   }
@@ -237,7 +239,9 @@ while (!stop) {
       ? "verified"
       : "degraded",
   );
+  if(cmd==="once")break;
   while (
+    cmd!=="once" &&
     !stop &&
     active().length &&
     Date.now() < start + cfg.interval &&

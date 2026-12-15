@@ -1,0 +1,61 @@
+name: Hyderabad monitoring trial
+on:
+  push:
+    branches: [feature/hyderabad-monitor]
+    paths: [.github/workflows/monitor.yml]
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * 12-25 12 *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hyderabad-monitor
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check IST expiry
+        id: dates
+        run: |
+          if [[ $(TZ=Asia/Kolkata date +%F) > 2026-12-25 ]]; then echo expired=true >> "$GITHUB_OUTPUT"; fi
+      - name: Restore latest snapshot
+        if: steps.dates.outputs.expired != 'true'
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=hyderabad-state-v1&per_page=1" --jq '.artifacts[0].id // empty')
+          if [[ -n "$id" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/state.zip"
+            unzip -j "$RUNNER_TEMP/state.zip" monitor.db -d "$RUNNER_TEMP"
+            test -s "$RUNNER_TEMP/monitor.db"
+          fi
+          echo ready=true >> "$GITHUB_OUTPUT"
+      - name: Run one monitoring cycle
+        if: steps.restore.outputs.ready == 'true'
+        env:
+          NTFY_TOPIC: ${{ github.ref == 'refs/heads/main' && secrets.NTFY_TOPIC || 'offline' }}
+          NTFY_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.NTFY_TOKEN || '' }}
+          DATABASE_PATH: ${{ runner.temp }}/monitor.db
+        run: |
+          if [[ "$NTFY_TOPIC" == offline ]]; then
+            export NTFY_ENABLED=false
+            echo "::warning::Alerts disabled for trial or missing topic"
+          fi
+          node --env-file=.env.example src/service.js once
+          node --env-file=.env.example src/service.js status
+          node -e 'const db=new (require("node:sqlite").DatabaseSync)(process.env.DATABASE_PATH); if(db.prepare("select v from meta where k=?").get("state").v!=="verified") process.exitCode=1; db.close()'
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.restore.outputs.ready == 'true'
+        with:
+          name: hyderabad-state-v1
+          path: ${{ runner.temp }}/monitor.db
+          retention-days: 14
+          if-no-files-found: error
