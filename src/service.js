@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { backup } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDate } from "./lib.js";
@@ -38,7 +39,7 @@ requireValid(
     /^https:\/\/[\w.-]+(:\d+)?$/.test(c.NTFY_URL) &&
     /^[\w-]+$/.test(c.NTFY_TOPIC || "") &&
     ["true", "false"].includes(c.NTFY_ENABLED) &&
-    c.DATABASE_PATH?.startsWith("/"),
+    isAbsolute(c.DATABASE_PATH || ""),
   "Invalid configuration",
 );
 const cfg = {

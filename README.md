@@ -1,5 +1,21 @@
 # Hyderabad BookMyShow monitor
 
+## Run locally without Docker
+
+Install Node.js 24 LTS and Git. From a terminal on Windows, macOS or Linux:
+
+```sh
+git clone -b feature/hyderabad-monitor https://github.com/raghav076/ticket-monitoring.git
+cd ticket-monitoring
+node src/local.js
+```
+
+Enter your ntfy topic at the first prompt. It is saved in the ignored .env.local file. No npm install is needed. Keep the terminal open and the computer awake. Stop with Ctrl+C. Use one worker at a time. The local database is data/monitor.db, separate from any Docker volume. The first successful baseline is silent.
+
+Use `node src/local.js once` for a single cycle with the continuous worker stopped. Use `node src/local.js test` to send a real test without touching SQLite. Other commands include status, checks, shows, history, trigger and backup. An HTTP 403 means access was denied. A completed process alone does not confirm coverage.
+
+You can also use `npm run local`. Existing npm start and npm run check still target the legacy monitor. Local configuration precedence is shell environment, .env.local, .env, then .env.example. The Docker default /data/monitor.db maps to data/monitor.db locally. Override DATABASE_PATH in .env.local for another location.
+
 Deployment candidate. Live availability and URL validation are outstanding. Keep the hourly monitor active until both movies, both cinemas, notification delivery and persistent state have been confirmed on the VM.
 
 Tracks Avengers: Doomsday and Dune: Part Three at ALLU Cinemas, Kokapet and AMB Cinemas, Gachibowli for Dec 17–25 2026 inclusive. The worker starts immediately, skips past dates and stops polling at midnight IST on Dec 26. It stays idle for health checks. No inbound ports. This service uses Node 24 built-ins and the existing BookMyShow parser. The older single-date npm commands are separate. See [historical documentation](docs/legacy.md). Do not run both workers for the same alerts.
